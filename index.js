@@ -13,6 +13,21 @@ const MODULE_NAME = 'st-goldentown-tasks';
 const GENERATE_URL = '/api/backends/chat-completions/generate';
 const DEFAULT_UPSTREAM = 'https://gw.windfarbey.cc.cd';
 
+function resolveExtensionPath() {
+    try {
+        const pathname = new URL('.', import.meta.url).pathname;
+        const match = pathname.match(/\/scripts\/extensions\/(.+?)\/?$/);
+        if (match?.[1]) {
+            return decodeURIComponent(match[1]);
+        }
+    } catch {
+        // ignore and fall back
+    }
+    return `third-party/${MODULE_NAME}`;
+}
+
+const EXTENSION_PATH = resolveExtensionPath();
+
 function getOaiSettings() {
     return getContext()?.chatCompletionSettings ?? {};
 }
@@ -498,7 +513,7 @@ async function testConnection() {
 }
 
 async function addSettingsPanel() {
-    const html = await renderExtensionTemplateAsync(`third-party/${MODULE_NAME}`, 'settings', {});
+    const html = await renderExtensionTemplateAsync(EXTENSION_PATH, 'settings', {});
     $('#extensions_settings2').append(html);
 
     const s = getSettings();
