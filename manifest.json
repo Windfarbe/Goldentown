@@ -1,0 +1,14 @@
+{
+    "display_name": "Goldentown Tasks",
+    "loading_order": 10,
+    "requires": [],
+    "optional": [],
+    "js": "index.js",
+    "css": "style.css",
+    "author": "windfarbe (based on st-catiecli-tasks by sukaka)",
+    "version": "1.0.0",
+    "homePage": "https://github.com/Windfarbe/Goldentown",
+    "hooks": {
+        "activate": "init"
+    }
+}

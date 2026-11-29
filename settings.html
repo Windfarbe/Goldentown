@@ -1,0 +1,45 @@
+<div id="goldentown_tasks_settings">
+    <div class="inline-drawer">
+        <div class="inline-drawer-toggle inline-drawer-header">
+            <b>Goldentown Tasks</b>
+            <label class="checkbox_label" title="一键切换是否接管生成请求">
+                <input id="goldentown_tasks_enabled" type="checkbox">
+                <span>接管</span>
+            </label>
+            <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
+        </div>
+        <div class="inline-drawer-content">
+            <div class="flex-container flexFlowColumn">
+                <span class="flex-basis100 goldentown-key-label">
+                    <i class="fa-solid fa-key"></i> <b>黄金乡 API 密钥</b>（填后点右侧保存）:
+                </span>
+                <div class="flex-container">
+                    <input id="goldentown_tasks_key" type="password" class="text_pole flex1 goldentown-key-input" placeholder="sk-xxxxxxxx" autocomplete="off">
+                    <i id="goldentown_tasks_key_toggle" class="menu_button fa-solid fa-eye" title="显示/隐藏密钥"></i>
+                    <i id="goldentown_tasks_key_save" class="menu_button fa-solid fa-save" title="保存密钥"></i>
+                </div>
+                <div class="flex-container goldentown-actions">
+                    <button id="goldentown_tasks_test" type="button" class="menu_button goldentown-test-btn">
+                        <i class="fa-solid fa-plug"></i> 测试连接
+                    </button>
+                    <span id="goldentown_tasks_status" class="goldentown-status-text"></span>
+                </div>
+                <details class="flex-basis100">
+                    <summary style="cursor:pointer;opacity:.75">高级选项（网关地址 / 思考强度透传）</summary>
+                    <div class="flex-container" style="margin-top:8px">
+                        <input id="goldentown_tasks_upstream" type="text" class="text_pole flex1" placeholder="https://gw.windfarbey.cc.cd">
+                        <i id="goldentown_tasks_save" class="menu_button fa-solid fa-save" title="保存网关地址"></i>
+                    </div>
+                    <label class="checkbox_label" style="margin-top:8px" title="默认关闭，与酒馆原生 Custom 源一致（避免预设中的 low 截断模型思考）；仅在需要强制指定思考强度时开启">
+                        <input id="goldentown_tasks_forward_reasoning" type="checkbox">
+                        <span>透传酒馆「思考强度 (reasoning_effort)」参数</span>
+                    </label>
+                </details>
+                <span class="flex-basis100 goldentown-desc">
+                    将生成请求改为「提交任务 + 增量轮询」，解决手机切后台、换网与 Cloudflare 100s 超时断连。
+                    仅在 Chat Completion 源为 Custom (OpenAI-compatible) 时生效。
+                </span>
+            </div>
+        </div>
+    </div>
+</div>

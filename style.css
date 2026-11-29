@@ -1,0 +1,75 @@
+#goldentown_tasks_settings .inline-drawer-content {
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+#goldentown_tasks_settings input[type="text"],
+#goldentown_tasks_settings input[type="password"] {
+    width: 100%;
+}
+
+#goldentown_tasks_settings .goldentown-key-label {
+    color: #eaa61e;
+    font-size: 1.05em;
+    margin-bottom: -4px;
+}
+
+#goldentown_tasks_settings .goldentown-key-input {
+    border: 1px solid #eaa61e !important;
+    box-shadow: 0 0 6px rgba(234, 166, 30, 0.35);
+}
+
+#goldentown_tasks_settings .goldentown-key-input:not(.has-key) {
+    animation: goldentown-breathe 2.5s ease-in-out infinite;
+}
+
+@keyframes goldentown-breathe {
+    0%, 100% { box-shadow: 0 0 4px rgba(234, 166, 30, 0.25); }
+    50% { box-shadow: 0 0 10px rgba(234, 166, 30, 0.65); }
+}
+
+#goldentown_tasks_settings .goldentown-key-input.has-key {
+    animation: none;
+    border-color: #4caf50 !important;
+    box-shadow: none;
+}
+
+#goldentown_tasks_settings .goldentown-actions {
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+#goldentown_tasks_settings .goldentown-test-btn {
+    padding: 4px 10px;
+    font-size: 0.9em;
+    width: auto;
+    white-space: nowrap;
+}
+
+#goldentown_tasks_settings .goldentown-status-text {
+    font-size: 0.88em;
+    opacity: 0.85;
+    flex: 1;
+    min-width: 120px;
+}
+
+#goldentown_tasks_settings .goldentown-status-text.is-ok {
+    color: #4caf50;
+}
+
+#goldentown_tasks_settings .goldentown-status-text.is-warn {
+    color: #eaa61e;
+}
+
+#goldentown_tasks_settings .goldentown-status-text.is-err {
+    color: #e5534b;
+}
+
+#goldentown_tasks_settings .goldentown-desc {
+    font-size: 0.88em;
+    opacity: 0.8;
+    line-height: 1.4;
+}
