@@ -12,6 +12,10 @@ import { chat_completion_sources } from '../../../openai.js';
 const MODULE_NAME = 'st-goldentown-tasks';
 const GENERATE_URL = '/api/backends/chat-completions/generate';
 const DEFAULT_UPSTREAM = 'https://gw.windfarbey.cc.cd';
+const GOLDENTOWN_GATEWAY_HOSTS = new Set([
+    'gw.windfarbey.cc.cd',
+    'llm.windfarbey.cc.cd',
+]);
 
 function resolveExtensionPath() {
     try {
@@ -61,22 +65,57 @@ function normalizeUpstream(raw) {
     return String(raw || '')
         .trim()
         .replace(/\/+$/, '')
+        .replace(/\/chat\/completions$/i, '')
         .replace(/\/(v1|v1beta)$/i, '');
 }
 
-/** 上游 base：插件自定义网关 > 酒馆 Custom Endpoint（自动把 llm. 映射到 gw.）> 默认黄金乡 gw */
-function resolveUpstream() {
+function parseHttpUrl(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return null;
+    try {
+        const parsed = new URL(text);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
+function getEffectiveSource(generateData) {
+    return generateData?.chat_completion_source ?? getOaiSettings().chat_completion_source;
+}
+
+function getEffectiveCustomUrl(generateData) {
+    return generateData?.custom_url ?? getOaiSettings().custom_url;
+}
+
+function isGoldentownEndpoint(customUrl, settings = getSettings()) {
+    const parsedCustom = parseHttpUrl(customUrl);
+    if (!parsedCustom) return false;
+
+    const host = parsedCustom.hostname.toLowerCase();
+    if (GOLDENTOWN_GATEWAY_HOSTS.has(host)) return true;
+
+    const parsedOverride = parseHttpUrl(settings?.upstreamOverride);
+    if (parsedOverride && parsedCustom.origin.toLowerCase() === parsedOverride.origin.toLowerCase()) {
+        return true;
+    }
+    return false;
+}
+
+/** 上游 base：插件自定义网关（合法 URL）> 默认黄金乡 gw（gw. / llm. 均走 gw 任务网关） */
+function resolveUpstream(generateData = null) {
     const s = getSettings();
     const override = normalizeUpstream(s.upstreamOverride);
-    if (override) {
+    if (override && parseHttpUrl(override)) {
         return override;
     }
-    const customUrl = normalizeUpstream(getOaiSettings().custom_url);
-    if (customUrl) {
-        if (/^https?:\/\/llm\.windfarbey\.cc\.cd$/i.test(customUrl)) {
+    const parsedCustom = parseHttpUrl(getEffectiveCustomUrl(generateData));
+    if (parsedCustom) {
+        const host = parsedCustom.hostname.toLowerCase();
+        if (GOLDENTOWN_GATEWAY_HOSTS.has(host)) {
             return DEFAULT_UPSTREAM;
         }
-        return customUrl;
     }
     return DEFAULT_UPSTREAM;
 }
@@ -116,11 +155,14 @@ async function withNetRetry(label, fn, settings) {
     );
 }
 
-const originalFetch = window.fetch;
-let patched = false;
+const nativeFetch = window.fetch;
+let prevFetch = null;
+let patchedFetch = null;
+let patchActive = false;
+let patchInstalled = false;
 
 async function submitTask(upstream, apiKey, body, settings) {
-    return withNetRetry('任务提交', () => originalFetch.call(window, `${upstream}/v1/openai/tasks`, {
+    return withNetRetry('任务提交', () => nativeFetch.call(window, `${upstream}/v1/openai/tasks`, {
         method: 'POST',
         headers: {
             'Authorization': `Bearer ${apiKey}`,
@@ -146,7 +188,7 @@ async function submitTask(upstream, apiKey, body, settings) {
 }
 
 async function pollTask(upstream, apiKey, taskId, after, settings) {
-    return withNetRetry('任务轮询', () => originalFetch.call(window, `${upstream}/v1/openai/tasks/${encodeURIComponent(taskId)}?after=${after}`, {
+    return withNetRetry('任务轮询', () => nativeFetch.call(window, `${upstream}/v1/openai/tasks/${encodeURIComponent(taskId)}?after=${after}`, {
         headers: { 'Authorization': `Bearer ${apiKey}` },
     }).then(async resp => {
         if (!resp.ok) {
@@ -162,7 +204,7 @@ async function pollTask(upstream, apiKey, taskId, after, settings) {
 
 async function cancelTask(upstream, apiKey, taskId) {
     try {
-        await originalFetch.call(window, `${upstream}/v1/openai/tasks/${encodeURIComponent(taskId)}/cancel`, {
+        await nativeFetch.call(window, `${upstream}/v1/openai/tasks/${encodeURIComponent(taskId)}/cancel`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${apiKey}` },
         });
@@ -312,8 +354,9 @@ function extractOpenAIBody(generateData, settings = getSettings()) {
 function shouldIntercept(generateData) {
     const s = getSettings();
     if (!s.enabled) return false;
-    if (getOaiSettings().chat_completion_source !== chat_completion_sources.CUSTOM) return false;
     if (!generateData || typeof generateData !== 'object' || !generateData.model) return false;
+    if (getEffectiveSource(generateData) !== chat_completion_sources.CUSTOM) return false;
+    if (!isGoldentownEndpoint(getEffectiveCustomUrl(generateData), s)) return false;
     return true;
 }
 
@@ -397,7 +440,7 @@ function streamTaskResponse(upstream, apiKey, taskId, settings, signal) {
 
 async function runTaskAsResponse(generateData, signal) {
     const settings = getSettings();
-    const upstream = resolveUpstream();
+    const upstream = resolveUpstream(generateData);
     const apiKey = resolveApiKey();
     const requestBody = extractOpenAIBody(generateData, settings);
 
@@ -427,41 +470,51 @@ async function runTaskAsResponse(generateData, signal) {
 }
 
 function installFetchPatch() {
-    if (patched) return;
-    patched = true;
-    window.fetch = async function (input, init) {
-        const url = typeof input === 'string' ? input : input?.url ?? '';
-        if (url.includes(GENERATE_URL) && init?.method?.toUpperCase() === 'POST' && init?.body) {
-            try {
-                const generateData = JSON.parse(init.body);
-                if (shouldIntercept(generateData)) {
-                    console.info(`[${MODULE_NAME}] 接管生成请求 →`, generateData.model);
-                    return await runTaskAsResponse(generateData, init.signal ?? null);
-                }
-            } catch (err) {
-                if (err instanceof DOMException && err.name === 'AbortError') throw err;
-                if (!err?.fallbackToNative && err?.statusCode && err.statusCode !== 404 && err.statusCode !== 405) {
-                    const body = err.rawBody || JSON.stringify({ error: { message: err.message, code: err.statusCode } });
-                    return new Response(body, {
-                        status: err.statusCode,
-                        headers: { 'Content-Type': 'application/json' },
-                    });
-                }
-                console.error(`[${MODULE_NAME}] 接管失败，回退 ST 原生请求:`, err);
-                if (typeof toastr !== 'undefined') {
-                    toastr.warning(`Goldentown Tasks 接管失败: ${err.message}`, '已回退直连模式');
+    patchActive = true;
+    if (patchInstalled) return;
+    prevFetch = window.fetch;
+    patchedFetch = async function (input, init) {
+        if (patchActive) {
+            const url = typeof input === 'string' ? input : input?.url ?? '';
+            const method = (init?.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
+            if (url.includes(GENERATE_URL) && method === 'POST' && init?.body) {
+                try {
+                    const generateData = JSON.parse(init.body);
+                    if (shouldIntercept(generateData)) {
+                        console.info(`[${MODULE_NAME}] 接管黄金乡生成请求 →`, generateData.model);
+                        return await runTaskAsResponse(generateData, init.signal ?? null);
+                    }
+                } catch (err) {
+                    if (err instanceof DOMException && err.name === 'AbortError') throw err;
+                    if (!err?.fallbackToNative && err?.statusCode && err.statusCode !== 404 && err.statusCode !== 405) {
+                        const body = err.rawBody || JSON.stringify({ error: { message: err.message, code: err.statusCode } });
+                        return new Response(body, {
+                            status: err.statusCode,
+                            headers: { 'Content-Type': 'application/json' },
+                        });
+                    }
+                    console.error(`[${MODULE_NAME}] 接管失败，回退 ST 原生请求:`, err);
+                    if (typeof toastr !== 'undefined') {
+                        toastr.warning(`Goldentown Tasks 接管失败: ${err.message}`, '已回退直连模式');
+                    }
                 }
             }
         }
-        return originalFetch.call(this, input, init);
+        return prevFetch.call(this, input, init);
     };
-    console.info(`[${MODULE_NAME}] fetch 拦截已安装（仅接管 Custom 源生成请求）`);
+    window.fetch = patchedFetch;
+    patchInstalled = true;
+    console.info(`[${MODULE_NAME}] fetch 拦截已安装（仅接管 Custom 源黄金乡公益站生成请求）`);
 }
 
 function uninstallFetchPatch() {
-    if (!patched) return;
-    window.fetch = originalFetch;
-    patched = false;
+    patchActive = false;
+    if (patchInstalled && window.fetch === patchedFetch && prevFetch) {
+        window.fetch = prevFetch;
+        prevFetch = null;
+        patchedFetch = null;
+        patchInstalled = false;
+    }
 }
 
 async function testConnection() {
@@ -484,7 +537,7 @@ async function testConnection() {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 15000);
     try {
-        const resp = await originalFetch.call(window, `${upstream}/v1/models`, {
+        const resp = await nativeFetch.call(window, `${upstream}/v1/models`, {
             headers: { 'Authorization': `Bearer ${apiKey}` },
             signal: ctrl.signal,
         });

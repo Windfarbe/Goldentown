@@ -15,7 +15,7 @@ ST 前端 ── 拦截 /api/backends/chat-completions/generate
         └─ 分片原样推进伪 SSE Response → ST 原生打字机解析器照常工作
 ```
 
-- 仅接管 **Chat Completion → Custom (OpenAI-compatible)** 源的生成请求；
+- 仅接管 **Chat Completion → Custom (OpenAI-compatible)** 且 Endpoint 指向黄金乡公益站网关（`gw.windfarbey.cc.cd` / `llm.windfarbey.cc.cd`，或与自定义网关地址同源）的生成请求；切换到其他中转站或官方 API 时自动放行不干预；
 - 自动复用黄金乡 LiteLLM 的 Key 鉴权、四级额度（Admin / Pro / Plus / Free）、16:00 重置、每日池次数限额与 Neon 记账；
 - 断网自动指数退避重试 3 次，期间任务在后端继续生成不丢字。
 
